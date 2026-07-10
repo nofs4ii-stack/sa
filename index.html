@@ -18,23 +18,18 @@
 
         body {
             font-family: system-ui, -apple-system, sans-serif;
-            margin: 0;
-            padding: 0;
+            margin: 0; padding: 0;
             background-color: var(--tg-theme-bg-color, #ffffff);
             color: var(--tg-theme-text-color, #222222);
-            padding-bottom: 70px;
+            padding-bottom: 80px;
         }
 
-        /* إدارة الصفحات */
         .page { display: none; }
         .active-page { display: block; }
 
         header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 15px;
-            background-color: var(--tg-theme-secondary-bg-color);
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 15px; background-color: var(--tg-theme-secondary-bg-color);
             border-bottom: 1px solid rgba(0,0,0,0.05);
         }
 
@@ -43,19 +38,11 @@
         .btn-add-ad {
             background-color: var(--tg-theme-button-color);
             color: var(--tg-theme-button-text-color);
-            border: none;
-            padding: 6px 12px;
-            border-radius: 20px;
-            font-size: 0.85rem;
-            cursor: pointer;
+            border: none; padding: 6px 12px; border-radius: 20px;
+            font-size: 0.85rem; cursor: pointer; font-weight: bold;
         }
 
-        .search-filter-section {
-            display: flex;
-            gap: 10px;
-            padding: 12px;
-        }
-
+        .search-filter-section { display: flex; gap: 10px; padding: 12px; }
         .search-box { position: relative; flex: 1; }
         .search-box i { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--tg-theme-hint-color); }
         .search-box input {
@@ -69,44 +56,28 @@
             background-color: var(--tg-theme-secondary-bg-color); color: var(--tg-theme-text-color); outline: none;
         }
 
-        .ads-grid {
-            display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 10px; padding: 12px;
-        }
-
-        .ad-card {
-            background-color: var(--tg-theme-secondary-bg-color); border-radius: 12px;
-            overflow: hidden; display: flex; flex-direction: column; border: 1px solid rgba(0,0,0,0.03);
-        }
-
+        .ads-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 10px; padding: 12px; }
+        .ad-card { background-color: var(--tg-theme-secondary-bg-color); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; border: 1px solid rgba(0,0,0,0.03); }
         .ad-image { width: 100%; height: 80px; background-color: rgba(0,0,0,0.1); display: flex; align-items: center; justify-content: center; font-size: 1.3rem; }
         .ad-info { padding: 8px; display: flex; flex-direction: column; flex: 1; }
         .ad-title { font-size: 0.85rem; font-weight: bold; margin: 0 0 4px 0; }
         .ad-meta { font-size: 0.7rem; color: var(--tg-theme-hint-color); margin-bottom: 3px; }
-        
-        .btn-details {
-            margin-top: auto; background-color: transparent; border: 1px solid var(--tg-theme-button-color);
-            color: var(--tg-theme-button-color); padding: 4px 0; border-radius: 6px; font-size: 0.75rem; cursor: pointer; font-weight: bold;
-        }
+        .btn-details { margin-top: auto; background-color: transparent; border: 1px solid var(--tg-theme-button-color); color: var(--tg-theme-button-color); padding: 4px 0; border-radius: 6px; font-size: 0.75rem; cursor: pointer; font-weight: bold; }
 
-        /* شريط التنقل */
+        /* شريط السفلي */
         .bottom-nav {
             position: fixed; bottom: 0; left: 0; right: 0; height: 60px;
             background-color: var(--tg-theme-secondary-bg-color); border-top: 1px solid rgba(0,0,0,0.08);
             display: flex; justify-content: space-around; align-items: center; z-index: 1000;
         }
 
-        .nav-item {
-            display: flex; flex-direction: column; align-items: center; color: var(--tg-theme-hint-color);
-            background: none; border: none; font-size: 0.75rem; gap: 4px; cursor: pointer;
-        }
-
+        .nav-item { display: flex; flex-direction: column; align-items: center; color: var(--tg-theme-hint-color); background: none; border: none; font-size: 0.75rem; gap: 4px; cursor: pointer; }
         .nav-item.active { color: var(--tg-theme-button-color); }
 
-        /* تنسيق بسيط لصفحة إضافة الإعلان */
         .form-group { margin-bottom: 15px; padding: 0 15px; }
         .form-group input, .form-group textarea {
-            width: 100%; padding: 10px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.1);
-            background-color: var(--tg-theme-secondary-bg-color); color: var(--tg-theme-text-color); box-sizing: border-box;
+            width: 100%; padding: 12px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.1);
+            background-color: var(--tg-theme-secondary-bg-color); color: var(--tg-theme-text-color); box-sizing: border-box; outline: none;
         }
     </style>
 </head>
@@ -137,7 +108,6 @@
                 <div class="ad-info">
                     <h3 class="ad-title">شقة للبيع</h3>
                     <div class="ad-meta">📍 الرياض</div>
-                    <div class="ad-meta">🕐 منذ ساعة</div>
                     <button class="btn-details" onclick="sendAction('details_1')">تفاصيل</button>
                 </div>
             </div>
@@ -146,7 +116,6 @@
                 <div class="ad-info">
                     <h3 class="ad-title">سيارة للبيع</h3>
                     <div class="ad-meta">📍 جدة</div>
-                    <div class="ad-meta">🕐 3 ساعات</div>
                     <button class="btn-details" onclick="sendAction('details_2')">تفاصيل</button>
                 </div>
             </div>
@@ -158,33 +127,18 @@
             <h1>➕ نشر إعلان جديد</h1>
             <button class="btn-add-ad" style="background: var(--tg-theme-hint-color);" onclick="switchPage('homePage')">إلغاء</button>
         </header>
-        
         <div style="padding-top: 20px;">
-            <div class="form-group">
-                <input type="text" id="adTitle" placeholder="عنوان الإعلان (مثال: آيفون 15 للبيع)">
-            </div>
-            <div class="form-group">
-                <textarea id="adDesc" rows="4" placeholder="تفاصيل الإعلان..."></textarea>
-            </div>
-            <div class="form-group">
-                <button class="btn-add-ad" style="width: 100%; padding: 12px; border-radius: 8px;" onclick="submitAd()">نشر الإعلان الآن</button>
-            </div>
+            <div class="form-group"><input type="text" id="adTitle" placeholder="عنوان الإعلان"></div>
+            <div class="form-group"><textarea id="adDesc" rows="4" placeholder="تفاصيل الإعلان..."></textarea></div>
+            <div class="form-group"><button class="btn-add-ad" style="width: 100%; padding: 12px;" onclick="submitAd()">نشر الإعلان الآن</button></div>
         </div>
     </div>
 
     <nav class="bottom-nav">
-        <button class="nav-item active" id="nav-home" onclick="switchPage('homePage')">
-            <i class="fa-solid fa-rectangle-list"></i><span>الإعلانات</span>
-        </button>
-        <button class="nav-item" id="nav-add" onclick="switchPage('addAdPage')">
-            <i class="fa-solid fa-circle-plus"></i><span>إعلاناتي</span>
-        </button>
-        <button class="nav-item" onclick="sendAction('favorites')">
-            <i class="fa-solid fa-star"></i><span>المفضلة</span>
-        </button>
-        <button class="nav-item" onclick="sendAction('settings')">
-            <i class="fa-solid fa-gear"></i><span>الإعدادات</span>
-        </button>
+        <button class="nav-item active" id="nav-home" onclick="switchPage('homePage')"><i class="fa-solid fa-rectangle-list"></i><span>الإعلانات</span></button>
+        <button class="nav-item" id="nav-add" onclick="sendAction('my_ads')"><i class="fa-solid fa-folder-open"></i><span>إعلاناتي</span></button>
+        <button class="nav-item" onclick="sendAction('favorites')"><i class="fa-solid fa-star"></i><span>المفضلة</span></button>
+        <button class="nav-item" onclick="sendAction('settings')"><i class="fa-solid fa-gear"></i><span>الإعدادات</span></button>
     </nav>
 
     <script>
@@ -195,20 +149,17 @@
         function switchPage(pageId) {
             document.querySelectorAll('.page').forEach(p => p.classList.remove('active-page'));
             document.getElementById(pageId).classList.add('active-page');
-
             document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
             if(pageId === 'homePage') document.getElementById('nav-home').classList.add('active');
-            if(pageId === 'addAdPage') document.getElementById('nav-add').classList.add('active');
-        }
-
-        // التحقق من الرابط القادم من البوت للتحويل التلقائي
-        const urlParams = new URLSearchParams(window.location.search);
-        if (urlParams.get('page') === 'add') {
-            switchPage('addAdPage');
         }
 
         function sendAction(actionName) {
-            tg.sendData(JSON.stringify({ action: actionName }));
+            // محاولة إرسال الإجراء للبوت مباشرة
+            try {
+                tg.sendData(JSON.stringify({ action: actionName }));
+            } catch(e) {
+                alert("يرجى فتح التطبيق من زر القائمة السفلي للبوت ليعمل التفاعل بنجاح.");
+            }
         }
 
         function submitAd() {
@@ -216,8 +167,11 @@
             const desc = document.getElementById('adDesc').value;
             if(!title) { tg.showAlert('الرجاء كتابة عنوان الإعلان'); return; }
             
-            // إرسال البيانات المكتوبة إلى البوت وإغلاق الويب أب
-            tg.sendData(JSON.stringify({ action: "new_ad", title: title, desc: desc }));
+            try {
+                tg.sendData(JSON.stringify({ action: "new_ad", title: title, desc: desc }));
+            } catch(e) {
+                alert("خطأ في الإرسال: تأكد من تشغيل الـ WebApp من الكيبورد السفلي للبوت.");
+            }
         }
 
         function filterAds() {
@@ -226,11 +180,7 @@
             document.querySelectorAll('.ad-card').forEach(card => {
                 const title = card.querySelector('.ad-title').innerText.toLowerCase();
                 const region = card.getAttribute('data-region');
-                if (title.includes(searchVal) && (regionVal === 'all' || region === regionVal)) {
-                    card.style.display = 'flex';
-                } else {
-                    card.style.display = 'none';
-                }
+                card.style.display = (title.includes(searchVal) && (regionVal === 'all' || region === regionVal)) ? 'flex' : 'none';
             });
         }
     </script>
