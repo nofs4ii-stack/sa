@@ -1,751 +1,238 @@
-import os
-import json
-import logging
-import asyncio
-import random
-from datetime import datetime
-from dotenv import load_dotenv
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📱 منصة الإعلانات</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --tg-theme-bg-color: #ffffff;
+            --tg-theme-text-color: #222222;
+            --tg-theme-hint-color: #8e8e93;
+            --tg-theme-button-color: #2481cc;
+            --tg-theme-button-text-color: #ffffff;
+            --tg-theme-secondary-bg-color: #f2f2f7;
+        }
 
-import aiosqlite
-from aiogram import Bot, Dispatcher, types, F
-from aiogram.filters import Command, StateFilter
-from aiogram.fsm.context import FSMContext
-from aiogram.fsm.state import State, StatesGroup
-from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.utils.keyboard import ReplyKeyboardBuilder, InlineKeyboardBuilder
-from aiogram.types import InputMediaPhoto, WebAppInfo
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--tg-theme-bg-color, #ffffff);
+            color: var(--tg-theme-text-color, #222222);
+            padding-bottom: 70px;
+        }
 
-# --- تحميل المتغيرات البيئية ---
-load_dotenv()
-BOT_TOKEN = os.getenv("BOT_TOKEN")
-SUPER_ADMIN_ID = int(os.getenv("SUPER_ADMIN_ID", "0"))
+        /* إدارة الصفحات */
+        .page { display: none; }
+        .active-page { display: block; }
 
-if not BOT_TOKEN or not SUPER_ADMIN_ID:
-    raise ValueError("يجب تعيين BOT_TOKEN و SUPER_ADMIN_ID في ملف .env")
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            background-color: var(--tg-theme-secondary-bg-color);
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+        }
 
-logging.basicConfig(level=logging.INFO)
+        header h1 { margin: 0; font-size: 1.1rem; }
 
-# --- تعريف البوت و dispatcher ---
-bot = Bot(token=BOT_TOKEN)
-storage = MemoryStorage()
-dp = Dispatcher(storage=storage)
+        .btn-add-ad {
+            background-color: var(--tg-theme-button-color);
+            color: var(--tg-theme-button-text-color);
+            border: none;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            cursor: pointer;
+        }
 
-DB_PATH = "ads_market.db"
+        .search-filter-section {
+            display: flex;
+            gap: 10px;
+            padding: 12px;
+        }
 
-# --- ترجمة الحالات ---
-STATUS_AR = {
-    "pending": "⏳ قيد المراجعة",
-    "approved": "✅ منشور",
-    "rejected": "❌ مرفوض",
-    "archived": "📦 محذوف (مؤرشف)"
-}
+        .search-box { position: relative; flex: 1; }
+        .search-box i { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--tg-theme-hint-color); }
+        .search-box input {
+            width: 100%; padding: 8px 32px 8px 10px; border-radius: 8px;
+            border: 1px solid rgba(0,0,0,0.1); background-color: var(--tg-theme-secondary-bg-color);
+            color: var(--tg-theme-text-color); box-sizing: border-box; outline: none;
+        }
 
-# --- قائمة المناطق ---
-REGIONS = ["الرياض", "جدة", "مكة", "المدينة", "الدمام", "الخبر", "تبوك", "أبها", "حائل", "القصيم", "نجران", "جازان"]
+        .region-select {
+            padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.1);
+            background-color: var(--tg-theme-secondary-bg-color); color: var(--tg-theme-text-color); outline: none;
+        }
 
-# --- WebApp URL ---
-WEBAPP_URL = "https://nofs4ii-stack.github.io/sa/"  # ⚠️ استبدل برابط الـ WebApp الخاص بك
+        .ads-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 10px; padding: 12px;
+        }
 
-# ========================== قاعدة البيانات ==========================
-async def init_db():
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute('''
-            CREATE TABLE IF NOT EXISTS users (
-                user_id INTEGER PRIMARY KEY,
-                username TEXT,
-                full_name TEXT,
-                phone TEXT,
-                is_verified INTEGER DEFAULT 0,
-                role TEXT DEFAULT 'user',
-                verified_at TIMESTAMP
-            )
-        ''')
-        await db.execute('''
-            CREATE TABLE IF NOT EXISTS ads (
-                ad_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                title TEXT,
-                text TEXT,
-                region TEXT,
-                photo_ids TEXT,
-                status TEXT DEFAULT 'pending',
-                reason TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                views INTEGER DEFAULT 0
-            )
-        ''')
-        await db.execute('''
-            CREATE TABLE IF NOT EXISTS archived_ads (
-                ad_id INTEGER PRIMARY KEY,
-                user_id INTEGER,
-                title TEXT,
-                text TEXT,
-                region TEXT,
-                photo_ids TEXT,
-                status TEXT,
-                reason TEXT,
-                created_at TIMESTAMP,
-                updated_at TIMESTAMP,
-                deleted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                deleted_by INTEGER,
-                delete_reason TEXT
-            )
-        ''')
-        await db.execute('''
-            CREATE TABLE IF NOT EXISTS verification_log (
-                log_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                phone TEXT,
-                verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                verified_by TEXT DEFAULT 'system'
-            )
-        ''')
-        await db.execute('''
-            CREATE TABLE IF NOT EXISTS admins (
-                user_id INTEGER PRIMARY KEY,
-                added_by INTEGER,
-                added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        await db.execute('''
-            CREATE TABLE IF NOT EXISTS display_settings (
-                setting_key TEXT PRIMARY KEY,
-                setting_value TEXT,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        await db.commit()
-        await db.execute("INSERT OR IGNORE INTO admins (user_id, added_by) VALUES (?, ?)", (SUPER_ADMIN_ID, SUPER_ADMIN_ID))
-        await db.execute("INSERT OR IGNORE INTO display_settings (setting_key, setting_value) VALUES (?, ?)", 
-                        ("default_display_mode", "list"))
-        await db.commit()
+        .ad-card {
+            background-color: var(--tg-theme-secondary-bg-color); border-radius: 12px;
+            overflow: hidden; display: flex; flex-direction: column; border: 1px solid rgba(0,0,0,0.03);
+        }
 
-# ========================== دوال مساعدة ==========================
-async def get_user_role(user_id: int) -> str:
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute("SELECT role FROM users WHERE user_id = ?", (user_id,))
-        row = await cursor.fetchone()
-        return row[0] if row else "user"
-
-async def is_admin(user_id: int) -> bool:
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute("SELECT 1 FROM admins WHERE user_id = ?", (user_id,))
-        row = await cursor.fetchone()
-        return row is not None
-
-async def is_super_admin(user_id: int) -> bool:
-    return user_id == SUPER_ADMIN_ID
-
-async def get_total_ads_count() -> int:
-    """الحصول على عدد الإعلانات النشطة"""
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute("SELECT COUNT(*) FROM ads WHERE status = 'approved'")
-        result = await cursor.fetchone()
-        return result[0] if result else 0
-
-async def archive_ad(ad_id: int, deleted_by: int, delete_reason: str = "حذف من قبل المستخدم"):
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute(
-            "SELECT user_id, title, text, region, photo_ids, status, reason, created_at, updated_at FROM ads WHERE ad_id = ?",
-            (ad_id,))
-        ad = await cursor.fetchone()
-        if ad:
-            await db.execute('''
-                INSERT INTO archived_ads 
-                (ad_id, user_id, title, text, region, photo_ids, status, reason, created_at, updated_at, deleted_by, delete_reason)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (ad_id, ad[0], ad[1], ad[2], ad[3], ad[4], ad[5], ad[6], ad[7], ad[8], deleted_by, delete_reason))
-            await db.execute("DELETE FROM ads WHERE ad_id = ?", (ad_id,))
-            await db.commit()
-            return True
-    return False
-
-async def get_display_mode() -> str:
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute("SELECT setting_value FROM display_settings WHERE setting_key = 'default_display_mode'")
-        row = await cursor.fetchone()
-        return row[0] if row else "list"
-
-# ========================== لوحات المفاتيح ==========================
-async def get_main_keyboard(user_id: int):
-    """لوحة المفاتيح الرئيسية مع زر WebApp"""
-    builder = ReplyKeyboardBuilder()
-    
-    builder.row(types.KeyboardButton(text="➕ نشر إعلان جديد"))
-    builder.row(types.KeyboardButton(text="🔍 تصفح الإعلانات"), types.KeyboardButton(text="📂 إعلاناتي"))
-    builder.row(types.KeyboardButton(text="📍 تصفح حسب المنطقة"), types.KeyboardButton(text="🔎 بحث"))
-    
-    builder.row(types.KeyboardButton(
-        text="📱 تصفح الكل (تطبيق)",
-        web_app=WebAppInfo(url=WEBAPP_URL)
-    ))
-    
-    if await is_super_admin(user_id):
-        builder.row(types.KeyboardButton(text="👑 لوحة المدير العام"))
-    elif await is_admin(user_id):
-        builder.row(types.KeyboardButton(text="🛠️ لوحة المشرفين"))
-    
-    builder.row(types.KeyboardButton(text="🔙 رجوع"))
-    return builder.as_markup(resize_keyboard=True)
-
-async def get_photos_management_keyboard(has_photos: bool = False):
-    builder = InlineKeyboardBuilder()
-    if has_photos:
-        builder.button(text="✅ إنهاء وإرسال الإعلان", callback_data="finish_photos")
-    builder.button(text="⏩ تخطي بدون صورة" if not has_photos else "❌ إلغاء الصور", callback_data="skip_photos")
-    builder.button(text="🔙 إلغاء", callback_data="cancel_photo_upload")
-    builder.adjust(1)
-    return builder.as_markup()
-
-# ========================== حالات FSM ==========================
-class AdForm(StatesGroup):
-    waiting_for_phone = State()
-    waiting_for_otp = State()
-    waiting_for_ad_photos = State()
-    waiting_for_reject_reason = State()
-    waiting_for_edit_title = State()
-    waiting_for_edit_text = State()
-    waiting_for_search_query = State()
-    waiting_for_region_filter = State()
-    waiting_for_delete_reason = State()
-    waiting_for_admin_id = State()
-    waiting_for_remove_admin = State()
-
-# ========================== أوامر البوت ==========================
-@dp.message(Command("start"))
-async def cmd_start(message: types.Message):
-    user_id = message.from_user.id
-    username = message.from_user.username or ""
-    full_name = message.from_user.full_name or ""
-
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute('''
-            INSERT INTO users (user_id, username, full_name)
-            VALUES (?, ?, ?)
-            ON CONFLICT(user_id) DO UPDATE SET username=excluded.username, full_name=excluded.full_name
-        ''', (user_id, username, full_name))
-        await db.commit()
-        cursor = await db.execute("SELECT is_verified FROM users WHERE user_id = ?", (user_id,))
-        row = await cursor.fetchone()
-        verified = row[0] if row else 0
-
-    text = "👋 أهلاً بك في منصة الإعلانات المبوبة السعودية الموثقة!\n\n"
-    if not verified:
-        text += "⚠️ يرجى توثيق رقم جوالك أولاً عبر الأمر /verify\n"
-    else:
-        text += "🔒 اضغط على زر (➕ نشر إعلان جديد) لنشر إعلانك.\n"
-        text += "📱 أو استخدم (📱 تصفح الكل) لتصفح جميع الإعلانات في التطبيق."
-
-    await message.answer(text, reply_markup=await get_main_keyboard(user_id))
-
-@dp.message(F.text == "🔙 رجوع")
-async def back_to_main(message: types.Message):
-    await cmd_start(message)
-
-@dp.message(Command("verify"))
-async def cmd_verify(message: types.Message, state: FSMContext):
-    user_id = message.from_user.id
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute("SELECT is_verified FROM users WHERE user_id = ?", (user_id,))
-        row = await cursor.fetchone()
-        if row and row[0] == 1:
-            await message.answer("✅ أنت موثق بالفعل.")
-            return
-    await message.answer("📱 أرسل رقم جوالك (مثال: 05xxxxxxxx):")
-    await state.set_state(AdForm.waiting_for_phone)
-
-@dp.message(AdForm.waiting_for_phone)
-async def process_phone(message: types.Message, state: FSMContext):
-    phone = message.text.strip()
-    if not phone.startswith("05") or len(phone) != 10:
-        await message.answer("❌ الرقم غير صحيح، يجب أن يبدأ بـ 05 ويتكون من 10 أرقام.")
-        return
-    otp_code = str(random.randint(1000, 9999))
-    await state.update_data(phone=phone, otp_code=otp_code)
-    await message.answer(f"📲 تم إرسال رمز التحقق عبر البوت: `{otp_code}`\nأدخل الرمز للتوثيق:")
-    await state.set_state(AdForm.waiting_for_otp)
-
-@dp.message(AdForm.waiting_for_otp)
-async def process_otp(message: types.Message, state: FSMContext):
-    data = await state.get_data()
-    if message.text.strip() != data.get('otp_code'):
-        await message.answer("❌ رمز غير صحيح، حاول مجدداً.")
-        return
-    phone = data.get('phone')
-    user_id = message.from_user.id
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute("UPDATE users SET phone = ?, is_verified = 1, verified_at = CURRENT_TIMESTAMP WHERE user_id = ?",
-                         (phone, user_id))
-        await db.execute(
-            "INSERT INTO verification_log (user_id, phone, verified_by) VALUES (?, ?, ?)",
-            (user_id, phone, "bot_verification")
-        )
-        await db.commit()
-    await message.answer("✅ تم توثيق رقم جوالك بنجاح! يمكنك الآن نشر الإعلانات.")
-    await state.clear()
-
-# ========================== استقبال بيانات الـ WebApp ==========================
-@dp.message(lambda message: message.web_app_data is not None)
-async def web_app_data_handler(message: types.Message, state: FSMContext):
-    data_raw = message.web_app_data.data
-    try:
-        data = json.loads(data_raw)
-        title = data.get("title", "").strip()
-        text = data.get("text", "").strip()
-        phone = data.get("phone", "").strip()
-        region = data.get("region", "غير مححدد").strip()
-    except json.JSONDecodeError:
-        try:
-            lines = data_raw.split('\n')
-            title = lines[0].replace("TITLE:", "").strip()
-            text = lines[1].replace("TEXT:", "").strip()
-            phone = lines[2].replace("PHONE:", "").strip()
-            region = "غير محدد"
-            for line in lines:
-                if line.startswith("REGION:"):
-                    region = line.replace("REGION:", "").strip()
-        except Exception:
-            await message.answer("❌ تنسيق البيانات غير صحيح.")
-            return
-
-    user_id = message.from_user.id
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute("SELECT is_verified FROM users WHERE user_id = ?", (user_id,))
-        row = await cursor.fetchone()
-        if not row or row[0] == 0:
-            await message.answer("⚠️ يجب توثيق رقم جوالك أولاً باستخدام /verify")
-            return
-
-    await state.update_data(ad_title=title, ad_text=text, ad_phone=phone, ad_region=region, ad_photos=[])
-    await state.set_state(AdForm.waiting_for_ad_photos)
-
-    await message.answer(
-        "📝 *تم استلام تفاصيل الإعلان بنجاح!*\n\n"
-        "📸 أرسل صورة أو عدة صور (يمكنك إرسال كل صورة على حدة).\n"
-        "عند الانتهاء، اضغط على زر **✅ إنهاء وإرسال الإعلان**.",
-        reply_markup=await get_photos_management_keyboard(has_photos=False),
-        parse_mode="Markdown"
-    )
-
-# ========================== إدارة الصور ==========================
-@dp.message(AdForm.waiting_for_ad_photos, F.photo)
-async def process_ad_photos(message: types.Message, state: FSMContext):
-    photo_id = message.photo[-1].file_id
-    data = await state.get_data()
-    photos = data.get("ad_photos", [])
-    photos.append(photo_id)
-    await state.update_data(ad_photos=photos)
-
-    await message.answer(
-        f"📥 تم استقبال الصورة رقم ({len(photos)}) بنجاح!\n"
-        f"أرسل المزيد أو اضغط على زر الإنهاء.",
-        reply_markup=await get_photos_management_keyboard(has_photos=True)
-    )
-
-@dp.callback_query(AdForm.waiting_for_ad_photos, F.data == "finish_photos")
-async def finish_photos(callback: types.CallbackQuery, state: FSMContext):
-    data = await state.get_data()
-    await callback.message.delete()
-    await save_and_notify_ad(callback.message, state, data['ad_title'], data['ad_text'],
-                             data.get('ad_phone', ''), data.get('ad_region', 'غير محدد'),
-                             data.get('ad_photos', []))
-    await callback.answer()
-
-@dp.callback_query(AdForm.waiting_for_ad_photos, F.data == "skip_photos")
-async def skip_photos(callback: types.CallbackQuery, state: FSMContext):
-    data = await state.get_data()
-    await callback.message.delete()
-    await save_and_notify_ad(callback.message, state, data['ad_title'], data['ad_text'],
-                             data.get('ad_phone', ''), data.get('ad_region', 'غير محدد'),
-                             [])
-    await callback.answer()
-
-@dp.callback_query(AdForm.waiting_for_ad_photos, F.data == "cancel_photo_upload")
-async def cancel_photo_upload(callback: types.CallbackQuery, state: FSMContext):
-    await state.clear()
-    await callback.message.delete()
-    await callback.message.answer("❌ تم إلغاء إنشاء الإعلان.", reply_markup=await get_main_keyboard(callback.from_user.id))
-    await callback.answer()
-
-# ========================== حفظ الإعلان وإشعار المشرفين ==========================
-async def save_and_notify_ad(message: types.Message, state: FSMContext, title, text, phone, region, photos):
-    user_id = message.chat.id
-    full_text = f"{text}\n\n📱 للتواصل: {phone}"
-    photo_json = json.dumps(photos)
-
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute(
-            "INSERT INTO ads (user_id, title, text, region, photo_ids, status) VALUES (?, ?, ?, ?, ?, ?)",
-            (user_id, title, full_text, region, photo_json, "pending")
-        )
-        ad_id = cursor.lastrowid
-        await db.commit()
-
-    await message.answer(
-        f"✅ *تم إرسال طلب إعلانك بنجاح!*\n"
-        f"• رقم الإعلان: {ad_id}\n"
-        f"• العنوان: {title}\n"
-        f"• المنطقة: {region}",
-        reply_markup=await get_main_keyboard(user_id),
-        parse_mode="Markdown"
-    )
-    await state.clear()
-    await notify_admins_new_ad(ad_id, title, full_text, region, photos)
-
-async def notify_admins_new_ad(ad_id, title, text, region, photos):
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute("SELECT user_id FROM admins")
-        admins = [row[0] for row in await cursor.fetchall()]
-
-    builder = InlineKeyboardBuilder()
-    builder.button(text="✅ موافقة", callback_data=f"approve_{ad_id}")
-    builder.button(text="❌ رفض", callback_data=f"reject_{ad_id}")
-    builder.adjust(2)
-
-    msg_text = f"📦 *طلب مراجعة إعلان رقم: {ad_id}*\n🏷️ *العنوان:* {title}\n📍 *المنطقة:* {region}\n\n{text}"
-
-    for admin_id in admins:
-        try:
-            if photos:
-                await bot.send_photo(chat_id=admin_id, photo=photos[0], caption=msg_text,
-                                     reply_markup=builder.as_markup(), parse_mode="Markdown")
-            else:
-                await bot.send_message(chat_id=admin_id, text=msg_text,
-                                       reply_markup=builder.as_markup(), parse_mode="Markdown")
-        except Exception as e:
-            logging.error(f"فشل إرسال الإشعار للمشرف {admin_id}: {e}")
-
-# ========================== موافقة ورفض ==========================
-@dp.callback_query(F.data.startswith("approve_"))
-async def approve_ad(callback: types.CallbackQuery):
-    ad_id = int(callback.data.split("_")[1])
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute("SELECT user_id, title FROM ads WHERE ad_id = ?", (ad_id,))
-        ad = await cursor.fetchone()
-        if ad:
-            await db.execute("UPDATE ads SET status = 'approved' WHERE ad_id = ?", (ad_id,))
-            await db.commit()
-            try:
-                await bot.send_message(ad[0], f"✅ تمت الموافقة على إعلانك '{ad[1]}' ونشره.")
-            except Exception:
-                pass
-    await callback.message.edit_reply_markup(reply_markup=None)
-    await callback.answer("✅ تم النشر!")
-
-@dp.callback_query(F.data.startswith("reject_"))
-async def reject_ad_start(callback: types.CallbackQuery, state: FSMContext):
-    ad_id = int(callback.data.split("_")[1])
-    await state.update_data(reject_ad_id=ad_id)
-    await callback.message.answer("📝 اكتب سبب الرفض:")
-    await state.set_state(AdForm.waiting_for_reject_reason)
-    await callback.answer()
-
-@dp.message(AdForm.waiting_for_reject_reason)
-async def process_reject_reason(message: types.Message, state: FSMContext):
-    data = await state.get_data()
-    ad_id = data['reject_ad_id']
-    reason = message.text
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute("UPDATE ads SET status = 'rejected', reason = ? WHERE ad_id = ?", (reason, ad_id))
-        await db.commit()
-        cursor = await db.execute("SELECT user_id, title FROM ads WHERE ad_id = ?", (ad_id,))
-        ad = await cursor.fetchone()
-        if ad:
-            try:
-                await bot.send_message(ad[0], f"❌ تم رفض إعلانك '{ad[1]}' بسبب: {reason}")
-            except Exception:
-                pass
-    await message.answer("✅ تم تسجيل الرفض وإبلاغ المستخدم.")
-    await state.clear()
-
-# ========================== تصفح الإعلانات ==========================
-@dp.message(F.text == "🔍 تصفح الإعلانات")
-async def browse_ads_start(message: types.Message):
-    await show_latest_ads(message)
-
-async def show_latest_ads(message: types.Message, region: str = None):
-    async with aiosqlite.connect(DB_PATH) as db:
-        if region:
-            cursor = await db.execute(
-                "SELECT ad_id, title, photo_ids, region, created_at FROM ads WHERE status = 'approved' AND region = ? ORDER BY created_at DESC LIMIT 3",
-                (region,))
-        else:
-            cursor = await db.execute(
-                "SELECT ad_id, title, photo_ids, region, created_at FROM ads WHERE status = 'approved' ORDER BY created_at DESC LIMIT 3")
-        ads = await cursor.fetchall()
-    
-    if not ads:
-        await message.answer(
-            "📭 لا توجد إعلانات نشطة حالياً.\nيمكنك نشر إعلانك الجديد الآن!",
-            reply_markup=await get_main_keyboard(message.from_user.id)
-        )
-        return
-    
-    text = "📋 *أحدث الإعلانات*\n━━━━━━━━━━━━━━━━━━\n\n"
-    emojis = ["1️⃣", "2️⃣", "3️⃣"]
-    for i, ad in enumerate(ads):
-        ad_id, title, photo_ids, region, created_at = ad
-        has_photo = "📸" if photo_ids and json.loads(photo_ids) else "📝"
+        .ad-image { width: 100%; height: 80px; background-color: rgba(0,0,0,0.1); display: flex; align-items: center; justify-content: center; font-size: 1.3rem; }
+        .ad-info { padding: 8px; display: flex; flex-direction: column; flex: 1; }
+        .ad-title { font-size: 0.85rem; font-weight: bold; margin: 0 0 4px 0; }
+        .ad-meta { font-size: 0.7rem; color: var(--tg-theme-hint-color); margin-bottom: 3px; }
         
-        try:
-            created_at_clean = created_at.replace('Z', '+00:00') if 'Z' in created_at else created_at
-            time_diff = datetime.now() - datetime.fromisoformat(created_at_clean)
-            if time_diff.total_seconds() < 3600:
-                time_ago = f"منذ {int(time_diff.total_seconds() // 60)} دقيقة"
-            elif time_diff.total_seconds() < 86400:
-                time_ago = f"منذ {int(time_diff.total_seconds() // 3600)} ساعة"
-            else:
-                time_ago = f"منذ {int(time_diff.total_seconds() // 86400)} يوم"
-        except:
-            time_ago = "حديث"
+        .btn-details {
+            margin-top: auto; background-color: transparent; border: 1px solid var(--tg-theme-button-color);
+            color: var(--tg-theme-button-color); padding: 4px 0; border-radius: 6px; font-size: 0.75rem; cursor: pointer; font-weight: bold;
+        }
+
+        /* شريط التنقل */
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; right: 0; height: 60px;
+            background-color: var(--tg-theme-secondary-bg-color); border-top: 1px solid rgba(0,0,0,0.08);
+            display: flex; justify-content: space-around; align-items: center; z-index: 1000;
+        }
+
+        .nav-item {
+            display: flex; flex-direction: column; align-items: center; color: var(--tg-theme-hint-color);
+            background: none; border: none; font-size: 0.75rem; gap: 4px; cursor: pointer;
+        }
+
+        .nav-item.active { color: var(--tg-theme-button-color); }
+
+        /* تنسيق بسيط لصفحة إضافة الإعلان */
+        .form-group { margin-bottom: 15px; padding: 0 15px; }
+        .form-group input, .form-group textarea {
+            width: 100%; padding: 10px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.1);
+            background-color: var(--tg-theme-secondary-bg-color); color: var(--tg-theme-text-color); box-sizing: border-box;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="homePage" class="page active-page">
+        <header>
+            <h1>📱 منصة الإعلانات</h1>
+            <button class="btn-add-ad" onclick="switchPage('addAdPage')">➕ نشر إعلان</button>
+        </header>
+
+        <div class="search-filter-section">
+            <div class="search-box">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" placeholder="بحث..." id="searchInput" oninput="filterAds()">
+            </div>
+            <select class="region-select" id="regionFilter" onchange="filterAds()">
+                <option value="all">جميع المناطق ▼</option>
+                <option value="الرياض">الرياض</option>
+                <option value="جدة">جدة</option>
+                <option value="مكة">مكة</option>
+            </select>
+        </div>
+
+        <div class="ads-grid" id="adsGrid">
+            <div class="ad-card" data-region="الرياض">
+                <div class="ad-image"><i class="fa-solid fa-house"></i></div>
+                <div class="ad-info">
+                    <h3 class="ad-title">شقة للبيع</h3>
+                    <div class="ad-meta">📍 الرياض</div>
+                    <div class="ad-meta">🕐 منذ ساعة</div>
+                    <button class="btn-details" onclick="sendAction('details_1')">تفاصيل</button>
+                </div>
+            </div>
+            <div class="ad-card" data-region="جدة">
+                <div class="ad-image"><i class="fa-solid fa-car"></i></div>
+                <div class="ad-info">
+                    <h3 class="ad-title">سيارة للبيع</h3>
+                    <div class="ad-meta">📍 جدة</div>
+                    <div class="ad-meta">🕐 3 ساعات</div>
+                    <button class="btn-details" onclick="sendAction('details_2')">تفاصيل</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="addAdPage" class="page">
+        <header>
+            <h1>➕ نشر إعلان جديد</h1>
+            <button class="btn-add-ad" style="background: var(--tg-theme-hint-color);" onclick="switchPage('homePage')">إلغاء</button>
+        </header>
         
-        text += f"{emojis[i]} *{title[:35]}* {has_photo}\n"
-        text += f"   📍 {region or 'غير محدد'} | 🔢 #{ad_id}\n"
-        text += f"   🕐 {time_ago}\n"
-        if i < len(ads) - 1:
-            text += f"   ─────────────────\n\n"
-    
-    total_ads = await get_total_ads_count()
-    text += f"\n━━━━━━━━━━━━━━━━━━\n📊 *إجمالي الإعلانات:* {total_ads}"
-    
-    builder = InlineKeyboardBuilder()
-    builder.button(text="📱 عرض جميع الإعلانات", web_app=WebAppInfo(url=WEBAPP_URL))
-    
-    for ad in ads:
-        ad_id = ad[0]
-        builder.button(text=f"🔍 #{ad_id}", callback_data=f"preview_{ad_id}")
-    
-    builder.button(text="📍 تصفح حسب المنطقة", callback_data="region_menu")
-    builder.button(text="🔙 رجوع", callback_data="back_to_main")
-    builder.adjust(1, len(ads), 1, 1)
-    
-    first_ad = ads[0]
-    first_photos = json.loads(first_ad[2]) if first_ad[2] else []
-    if first_photos:
-        await message.answer_photo(photo=first_photos[0], caption=text, reply_markup=builder.as_markup(), parse_mode="Markdown")
-    else:
-        await message.answer(text, reply_markup=builder.as_markup(), parse_mode="Markdown")
+        <div style="padding-top: 20px;">
+            <div class="form-group">
+                <input type="text" id="adTitle" placeholder="عنوان الإعلان (مثال: آيفون 15 للبيع)">
+            </div>
+            <div class="form-group">
+                <textarea id="adDesc" rows="4" placeholder="تفاصيل الإعلان..."></textarea>
+            </div>
+            <div class="form-group">
+                <button class="btn-add-ad" style="width: 100%; padding: 12px; border-radius: 8px;" onclick="submitAd()">نشر الإعلان الآن</button>
+            </div>
+        </div>
+    </div>
 
-# ========================== معاينة سريعة لإعلان ==========================
-@dp.callback_query(F.data.startswith("preview_"))
-async def preview_ad(callback: types.CallbackQuery):
-    ad_id = int(callback.data.split("_")[1])
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute(
-            "SELECT title, text, photo_ids, region, created_at FROM ads WHERE ad_id = ? AND status = 'approved'",
-            (ad_id,))
-        ad = await cursor.fetchone()
-    
-    if not ad:
-        await callback.answer("⚠️ الإعلان غير موجود.", show_alert=True)
-        return
-    
-    title, text, photo_ids, region, created_at = ad
-    photos = json.loads(photo_ids) if photo_ids else []
-    
-    preview_text = f"📝 *معاينة سريعة*\n━━━━━━━━━━━━━━━\n" \
-                   f"🏷️ *العنوان:* {title}\n📍 *المنطقة:* {region or 'غير محدد'}\n🔢 *#{ad_id}*\n\n" \
-                   f"📋 *الوصف:*\n{text[:200]}"
-    if len(text) > 200:
-        preview_text += "..."
-    
-    keyboard = InlineKeyboardBuilder()
-    keyboard.button(text="📱 عرض التفاصيل الكاملة", web_app=WebAppInfo(url=f"{WEBAPP_URL}/ad/{ad_id}"))
-    keyboard.button(text="🔙 رجوع", callback_data="back_to_ads")
-    keyboard.adjust(1)
-    
-    await callback.message.delete()
-    if photos:
-        await callback.message.answer_photo(photo=photos[0], caption=preview_text, reply_markup=keyboard.as_markup(), parse_mode="Markdown")
-    else:
-        await callback.message.answer(preview_text, reply_markup=keyboard.as_markup(), parse_mode="Markdown")
-    await callback.answer()
+    <nav class="bottom-nav">
+        <button class="nav-item active" id="nav-home" onclick="switchPage('homePage')">
+            <i class="fa-solid fa-rectangle-list"></i><span>الإعلانات</span>
+        </button>
+        <button class="nav-item" id="nav-add" onclick="switchPage('addAdPage')">
+            <i class="fa-solid fa-circle-plus"></i><span>إعلاناتي</span>
+        </button>
+        <button class="nav-item" onclick="sendAction('favorites')">
+            <i class="fa-solid fa-star"></i><span>المفضلة</span>
+        </button>
+        <button class="nav-item" onclick="sendAction('settings')">
+            <i class="fa-solid fa-gear"></i><span>الإعدادات</span>
+        </button>
+    </nav>
 
-@dp.callback_query(F.data == "back_to_ads")
-async def back_to_ads(callback: types.CallbackQuery):
-    await callback.message.delete()
-    await show_latest_ads(callback.message)
-    await callback.answer()
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand();
 
-# ========================== قوائم التصفية حسب المنطقة ==========================
-@dp.callback_query(F.data == "region_menu")
-async def region_menu(callback: types.CallbackQuery):
-    builder = InlineKeyboardBuilder()
-    for region in REGIONS:
-        builder.button(text=region, callback_data=f"filter_region_{region}")
-    builder.button(text="🌍 الكل", callback_data="filter_region_all")
-    builder.button(text="🔙 رجوع", callback_data="back_to_ads")
-    builder.adjust(2)
-    
-    await callback.message.delete()
-    await callback.message.answer("📍 *اختر المنطقة للتصفية:*", reply_markup=builder.as_markup(), parse_mode="Markdown")
-    await callback.answer()
+        function switchPage(pageId) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active-page'));
+            document.getElementById(pageId).classList.add('active-page');
 
-@dp.callback_query(F.data.startswith("filter_region_"))
-async def filter_by_region(callback: types.CallbackQuery):
-    region = callback.data.split("_", 2)[2]
-    await callback.message.delete()
-    if region == "all":
-        await show_latest_ads(callback.message)
-    else:
-        await show_latest_ads(callback.message, region)
-    await callback.answer()
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            if(pageId === 'homePage') document.getElementById('nav-home').classList.add('active');
+            if(pageId === 'addAdPage') document.getElementById('nav-add').classList.add('active');
+        }
 
-@dp.message(F.text == "📍 تصفح حسب المنطقة")
-async def browse_by_region_menu(message: types.Message):
-    builder = InlineKeyboardBuilder()
-    for region in REGIONS:
-        builder.button(text=region, callback_data=f"old_region_{region}")
-    builder.button(text="🔙 رجوع", callback_data="back_to_main")
-    builder.adjust(2)
-    await message.answer("اختر المنطقة:", reply_markup=builder.as_markup())
+        // التحقق من الرابط القادم من البوت للتحويل التلقائي
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('page') === 'add') {
+            switchPage('addAdPage');
+        }
 
-@dp.callback_query(F.data.startswith("old_region_"))
-async def old_filter_by_region(callback: types.CallbackQuery):
-    region = callback.data.split("_", 2)[2]
-    await callback.message.delete()
-    await show_latest_ads(callback.message, region)
-    await callback.answer()
+        function sendAction(actionName) {
+            tg.sendData(JSON.stringify({ action: actionName }));
+        }
 
-# ========================== البحث ==========================
-@dp.message(F.text == "🔎 بحث")
-async def search_start(message: types.Message, state: FSMContext):
-    await message.answer("🔍 أرسل كلمة البحث (عنوان أو نص):")
-    await state.set_state(AdForm.waiting_for_search_query)
+        function submitAd() {
+            const title = document.getElementById('adTitle').value;
+            const desc = document.getElementById('adDesc').value;
+            if(!title) { tg.showAlert('الرجاء كتابة عنوان الإعلان'); return; }
+            
+            // إرسال البيانات المكتوبة إلى البوت وإغلاق الويب أب
+            tg.sendData(JSON.stringify({ action: "new_ad", title: title, desc: desc }));
+        }
 
-@dp.message(AdForm.waiting_for_search_query)
-async def process_search(message: types.Message, state: FSMContext):
-    query = message.text.strip()
-    if len(query) < 2:
-        await message.answer("❌ كلمة البحث قصيرة جداً، حاول مجدداً.")
-        return
-    
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute(
-            "SELECT ad_id, title, photo_ids, region, created_at FROM ads WHERE status = 'approved' AND (title LIKE ? OR text LIKE ?) ORDER BY created_at DESC LIMIT 3",
-            (f"%{query}%", f"%{query}%"))
-        ads = await cursor.fetchall()
-    
-    if not ads:
-        await message.answer("🔍 لا توجد نتائج تطابق بحثك.")
-        await state.clear()
-        return
-    
-    text = f"🔍 *نتائج البحث عن:* {query}\n━━━━━━━━━━━━━━━━━━\n\n"
-    for i, ad in enumerate(ads):
-        ad_id, title, photo_ids, region, _ = ad
-        has_photo = "📸" if photo_ids and json.loads(photo_ids) else "📝"
-        text += f"{i+1}️⃣ *{title[:35]}* {has_photo}\n📍 {region or 'غير محدد'} | 🔢 #{ad_id}\n\n"
-    
-    builder = InlineKeyboardBuilder()
-    builder.button(text="📱 عرض جميع النتائج", web_app=WebAppInfo(url=f"{WEBAPP_URL}/search?q={query}"))
-    for ad in ads:
-        builder.button(text=f"🔍 #{ad[0]}", callback_data=f"preview_{ad[0]}")
-    builder.button(text="🔙 رجوع", callback_data="back_to_main")
-    builder.adjust(1, len(ads), 1)
-    
-    first_photos = json.loads(ads[0][2]) if ads[0][2] else []
-    if first_photos:
-        await message.answer_photo(photo=first_photos[0], caption=text, reply_markup=builder.as_markup(), parse_mode="Markdown")
-    else:
-        await message.answer(text, reply_markup=builder.as_markup(), parse_mode="Markdown")
-    await state.clear()
-
-# ========================== قسم إعلاناتي (إصلاح الانقطاع وتكملة الدوال) ==========================
-@dp.message(F.text == "📂 إعلاناتي")
-async def my_ads(message: types.Message):
-    user_id = message.from_user.id
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute(
-            "SELECT ad_id, title, status, photo_ids, region FROM ads WHERE user_id = ? ORDER BY ad_id DESC",
-            (user_id,))
-        ads = await cursor.fetchall()
-        
-    if not ads:
-        await message.answer("📭 ليس لديك أي إعلانات مسجلة حالياً.")
-        return
-    
-    await message.answer("📂 *إعلاناتك المسجلة:*", parse_mode="Markdown")
-    
-    for ad in ads:
-        ad_id, title, status, photo_ids, region = ad
-        photos = json.loads(photo_ids) if photo_ids else []
-        status_ar = STATUS_AR.get(status, status)
-        
-        text = f"📋 *طلب إعلان رقم:* {ad_id}\n" \
-               f"🏷️ *العنوان:* {title}\n" \
-               f"📍 *المنطقة:* {region or 'غير محدد'}\n" \
-               f"⚙️ *الحالة:* {status_ar}"
-        
-        keyboard = InlineKeyboardBuilder()
-        keyboard.button(text="🔍 عرض التفاصيل", callback_data=f"my_details_{ad_id}")
-        keyboard.button(text="❌ حذف الإعلان", callback_data=f"my_delete_{ad_id}")
-        keyboard.adjust(2)
-        
-        if photos:
-            await message.answer_photo(photo=photos[0], caption=text, reply_markup=keyboard.as_markup(), parse_mode="Markdown")
-        else:
-            await message.answer(text, reply_markup=keyboard.as_markup(), parse_mode="Markdown")
-
-# ========================== التفاعل مع إعلاناتي (حذف وتفاصيل) ==========================
-@dp.callback_query(F.data.startswith("my_details_"))
-async def my_ad_details(callback: types.CallbackQuery):
-    ad_id = int(callback.data.split("_")[2])
-    async with aiosqlite.connect(DB_PATH) as db:
-        cursor = await db.execute("SELECT title, text, status, reason FROM ads WHERE ad_id = ?", (ad_id,))
-        ad = await cursor.fetchone()
-        
-    if not ad:
-        await callback.answer("⚠️ تعذر العثور على الإعلان.", show_alert=True)
-        return
-        
-    title, text, status, reason = ad
-    status_ar = STATUS_AR.get(status, status)
-    
-    details = f"📋 *تفاصيل إعلانك رقم #{ad_id}*\n━━━━━━━━━━━━━━━\n" \
-              f"🏷️ *العنوان:* {title}\n" \
-              f"⚙️ *الحالة:* {status_ar}\n"
-    if status == "rejected" and reason:
-        details += f"❌ *سبب الرفض:* {reason}\n"
-    details += f"\n📝 *النص الكامل:*\n{text}"
-    
-    builder = InlineKeyboardBuilder()
-    builder.button(text="❌ حذف هذا الإعلان", callback_data=f"my_delete_{ad_id}")
-    builder.button(text="🔙 إغلاق المعاينة", callback_data="close_preview")
-    builder.adjust(1)
-    
-    await callback.message.reply(details, reply_markup=builder.as_markup(), parse_mode="Markdown")
-    await callback.answer()
-
-@dp.callback_query(F.data.startswith("my_delete_"))
-async def my_ad_delete(callback: types.CallbackQuery):
-    ad_id = int(callback.data.split("_")[2])
-    user_id = callback.from_user.id
-    
-    success = await archive_ad(ad_id=ad_id, deleted_by=user_id, delete_reason="حذف من قبل صاحب الإعلان")
-    if success:
-        await callback.answer("✅ تم حذف الإعلان وأرشفته بنجاح.", show_alert=True)
-        await callback.message.delete()
-    else:
-        await callback.answer("⚠️ فشل حذف الإعلان أو أنه محذوف مسبقاً.", show_alert=True)
-
-@dp.callback_query(F.data == "close_preview")
-async def close_preview(callback: types.CallbackQuery):
-    await callback.message.delete()
-    await callback.answer()
-
-@dp.callback_query(F.data == "back_to_main")
-async def back_to_main_callback(callback: types.CallbackQuery):
-    await callback.message.delete()
-    await callback.message.answer("🔙 عدنا للقائمة الرئيسية.", reply_markup=await get_main_keyboard(callback.from_user.id))
-    await callback.answer()
-
-# ========================== تشغيل البوت ==========================
-async def main():
-    await init_db()
-    print("🤖 البوت يعمل الآن بنجاح...")
-    await dp.start_polling(bot)
-
-if __name__ == '__main__':
-    asyncio.run(main())
+        function filterAds() {
+            const searchVal = document.getElementById('searchInput').value.toLowerCase();
+            const regionVal = document.getElementById('regionFilter').value;
+            document.querySelectorAll('.ad-card').forEach(card => {
+                const title = card.querySelector('.ad-title').innerText.toLowerCase();
+                const region = card.getAttribute('data-region');
+                if (title.includes(searchVal) && (regionVal === 'all' || region === regionVal)) {
+                    card.style.display = 'flex';
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+        }
+    </script>
+</body>
+</html>
